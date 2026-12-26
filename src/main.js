@@ -26,7 +26,7 @@ function computePositions(people, relations) {
     changed = false;
     guard++;
 
-    // 1. Genitori -> figli (figlio almeno un livello sotto)
+    // 1. Genitori -> figli (figlio almeno un livello sotto) FOLLE
     for (const r of relations) {
       if (r.type !== 'parent') continue;
       const pLvl = levels.get(r.from) ?? 0;
