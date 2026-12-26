@@ -1,38 +1,231 @@
+:root {
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --text: #0f172a;
+  --muted: #64748b;
+  --border: #cbd5e1;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --danger: #dc2626;
+  --danger-bg: #fef2f2;
+  --line-parent: #475569;
+  --line-spouse: #e11d48;
+  --radius: 12px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app > div {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+}
+
+h1 {
+  margin: 0 0 20px;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Pannelli form, relazioni e import/export */
+#add-form,
+#app > div > div[style*="margin-top: 12px"] {
+  background: var(--surface);
+  border: 1px solid rgba(203, 213, 225, 0.75);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+input[type="text"],
+input[list],
+input:not([type]),
+select {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.92rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input:focus,
+select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+button {
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.08s ease;
+}
+
+button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#export-btn {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+#export-btn:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+input[type="file"] {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+input[type="file"]::file-selector-button {
+  height: 36px;
+  padding: 0 12px;
+  margin-right: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Canvas dell'albero */
 .tree-canvas {
   position: relative;
   margin-top: 20px;
-  border: 1px solid #d0d7de;
-  border-radius: 8px;
-  background: #f8fafc;
+  max-width: 100%;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  border-radius: 16px;
+  background-color: var(--surface-subtle);
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-size: 20px 20px;
+  box-shadow: var(--shadow-md);
   overflow: auto;
 }
 
 .edges {
   position: absolute;
-  inset: 0;
-  pointer-events: none; /* così i clic passano alle card */
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
 }
 
 .edge.parent {
-  stroke: #334155;
+  stroke: var(--line-parent);
   stroke-width: 2;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .edge.spouse {
-  stroke: #e11d48;
-  stroke-width: 2;
+  stroke: var(--line-spouse);
+  stroke-width: 2.25;
   stroke-dasharray: 6 4;
+  fill: none;
+  stroke-linecap: round;
 }
 
+/* Card persona */
 .node {
   position: absolute;
-  box-sizing: border-box;
-  padding: 8px;
-  background: #ffffff;
-  border: 1px solid #94a3b8;
-  border-radius: 8px;
+  z-index: 1;
+  background: var(--surface);
+  border: 1px solid rgba(148, 163, 184, 0.65);
+  border-radius: 12px;
+  padding: 9px 11px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  font-size: 13px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.node:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.node strong {
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node span {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.edges path {
+  paint-order: stroke fill;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.edge.parent {
+  filter: drop-shadow(0 0 2px var(--surface-subtle));
+}
+.delete-btn {
+  align-self: flex-end;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border-radius: 6px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid rgba(220, 38, 38, 0.2);
+}
+
+.delete-btn:hover:not(:disabled) {
+  background: var(--danger);
+  color: #ffffff;
 }

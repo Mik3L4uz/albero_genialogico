@@ -83,7 +83,7 @@ export async function importTreeJSON(file) {
   const parsed = JSON.parse(text);
 
   if (!Array.isArray(parsed.people) || !Array.isArray(parsed.relations)) {
-    throw new Error('File JSON non valido: mancano people o relations.');
+    throw new Error('File JSON non valido: mancano persone o relazioni.');
   }
 
   const cleanTree = {
