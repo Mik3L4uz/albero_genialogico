@@ -1,0 +1,27 @@
+{
+  "name": "albero_genialogico",
+  "version": "1.0.0",
+  "description": "JavaScript program that creates and manage a family tree.",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mik3L4uz/albero_genialogico.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/Mik3L4uz/albero_genialogico/issues"
+  },
+  "homepage": "https://github.com/Mik3L4uz/albero_genialogico#readme",
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}
