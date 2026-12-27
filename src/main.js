@@ -2,6 +2,7 @@ import './style.css';
 import {
   loadTree,
   addPerson,
+  updatePerson,
   addRelation,
   deletePerson,
   exportTreeJSON,
@@ -10,8 +11,10 @@ import {
 
 const app = document.querySelector('#app');
 let tree = loadTree();
+let selectedPersonId = null;
+let highlightedPersonId = null;
 
-const CARD_W = 160;
+const CARD_W = 176;
 const CARD_H = 72;
 const GAP_X = 40;
 const GAP_Y = 115;
@@ -26,7 +29,7 @@ function computePositions(people, relations) {
     changed = false;
     guard++;
 
-    // 1. Genitori -> figli (figlio almeno un livello sotto) FOLLE
+    // 1. Genitori -> figli (figlio almeno un livello sotto)
     for (const r of relations) {
       if (r.type !== 'parent') continue;
       const pLvl = levels.get(r.from) ?? 0;
@@ -129,6 +132,20 @@ function orderRowWithSpouses(list, relations) {
   return out;
 }
 
+function isEdgeHighlighted(fromId, toId) {
+  if (!highlightedPersonId) return false;
+  return fromId === highlightedPersonId || toId === highlightedPersonId;
+}
+
+function getConnectedIds(currentTree, personId) {
+  const connected = new Set([personId]);
+  for (const r of currentTree.relations) {
+    if (r.from === personId) connected.add(r.to);
+    if (r.to === personId) connected.add(r.from);
+  }
+  return connected;
+}
+
 function buildEdgesHtml(tree, positions) {
   const parentsOf = new Map(); // childId -> Set(parentId)
   const spouses = [];
@@ -159,7 +176,10 @@ function buildEdgesHtml(tree, positions) {
     const xRight = right.x;
 
     // Linea coniugi
-    paths.push(`<path class="edge spouse" d="M ${xLeft} ${spouseY} L ${xRight} ${spouseY}" />`);
+    const spouseHi = isEdgeHighlighted(aId, bId) ? ' is-highlighted' : '';
+    paths.push(
+      `<path class="edge spouse${spouseHi}" d="M ${xLeft} ${spouseY} L ${xRight} ${spouseY}" />`
+    );
 
     // Figli collegati ad almeno uno dei due coniugi (evita duplicati se già usati da un'altra coppia)
     const familyChildren = tree.people
@@ -181,19 +201,24 @@ function buildEdgesHtml(tree, positions) {
     const coupleCenterX = (leftCenterX + rightCenterX) / 2;
     const bottomY = left.y + CARD_H;
 
-    const minChildY = Math.min(...familyChildren.map((c) => c.pos.y));
     const junctionY = bottomY + 18 + (pairIdx % 3) * 8;
 
     // Quota dedicata alla barra orizzontale di questa coppia
     const busY = junctionY + 18 + (pairIdx % 3) * 14;
 
+    const pairHi = familyChildren.some(
+      (c) => isEdgeHighlighted(aId, c.id) || isEdgeHighlighted(bId, c.id)
+    )
+      ? ' is-highlighted'
+      : '';
+
     // Discesa da entrambi i coniugi fino al punto di unione centrale
     paths.push(`
-      <path class="edge parent"
+      <path class="edge parent${pairHi}"
         d="M ${leftCenterX} ${bottomY} L ${leftCenterX} ${junctionY} L ${coupleCenterX} ${junctionY}" />
     `);
     paths.push(`
-      <path class="edge parent"
+      <path class="edge parent${pairHi}"
         d="M ${rightCenterX} ${bottomY} L ${rightCenterX} ${junctionY} L ${coupleCenterX} ${junctionY}" />
     `);
 
@@ -202,12 +227,14 @@ function buildEdgesHtml(tree, positions) {
     const minX = Math.min(coupleCenterX, ...childXs);
     const maxX = Math.max(coupleCenterX, ...childXs);
 
-    paths.push(`<path class="edge parent" d="M ${coupleCenterX} ${junctionY} L ${coupleCenterX} ${busY}" />`);
-    paths.push(`<path class="edge parent" d="M ${minX} ${busY} L ${maxX} ${busY}" />`);
+    paths.push(`<path class="edge parent${pairHi}" d="M ${coupleCenterX} ${junctionY} L ${coupleCenterX} ${busY}" />`);
+    paths.push(`<path class="edge parent${pairHi}" d="M ${minX} ${busY} L ${maxX} ${busY}" />`);
 
     familyChildren.forEach((c) => {
       const cx = c.pos.x + CARD_W / 2;
-      paths.push(`<path class="edge parent" d="M ${cx} ${busY} L ${cx} ${c.pos.y}" />`);
+      const childHi =
+        isEdgeHighlighted(aId, c.id) || isEdgeHighlighted(bId, c.id) ? ' is-highlighted' : '';
+      paths.push(`<path class="edge parent${childHi}" d="M ${cx} ${busY} L ${cx} ${c.pos.y}" />`);
     });
   });
 
@@ -236,11 +263,13 @@ function buildEdgesHtml(tree, positions) {
     const minX = Math.min(px, ...xs);
     const maxX = Math.max(px, ...xs);
 
-    paths.push(`<path class="edge parent" d="M ${px} ${py} L ${px} ${busY}" />`);
-    paths.push(`<path class="edge parent" d="M ${minX} ${busY} L ${maxX} ${busY}" />`);
-    childPos.forEach((c) => {
+    const parentHi = childIds.some((id) => isEdgeHighlighted(parentId, id)) ? ' is-highlighted' : '';
+    paths.push(`<path class="edge parent${parentHi}" d="M ${px} ${py} L ${px} ${busY}" />`);
+    paths.push(`<path class="edge parent${parentHi}" d="M ${minX} ${busY} L ${maxX} ${busY}" />`);
+    childPos.forEach((c, idx) => {
       const cx = c.x + CARD_W / 2;
-      paths.push(`<path class="edge parent" d="M ${cx} ${busY} L ${cx} ${c.y}" />`);
+      const childHi = isEdgeHighlighted(parentId, childIds[idx]) ? ' is-highlighted' : '';
+      paths.push(`<path class="edge parent${childHi}" d="M ${cx} ${busY} L ${cx} ${c.y}" />`);
     });
   }
 
@@ -257,21 +286,162 @@ function resolvePersonId(inputValue, people) {
   return byName ? byName.id : null;
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function getGenderClass(gender) {
+  const g = String(gender ?? '').trim().toUpperCase();
+  if (g === 'F') return 'gender-f';
+  if (g === 'M') return 'gender-m';
+  return '';
+}
+
+function getRelationsSummary(currentTree, personId) {
+  const byId = new Map(currentTree.people.map((p) => [p.id, p]));
+  const parents = [];
+  const children = [];
+  const spouses = [];
+
+  for (const r of currentTree.relations) {
+    if (r.type === 'parent' && r.to === personId) {
+      const p = byId.get(r.from);
+      if (p) parents.push(p.name);
+    } else if (r.type === 'parent' && r.from === personId) {
+      const c = byId.get(r.to);
+      if (c) children.push(c.name);
+    } else if (r.type === 'spouse') {
+      const mateId = r.from === personId ? r.to : r.to === personId ? r.from : null;
+      const m = mateId ? byId.get(mateId) : null;
+      if (m) spouses.push(m.name);
+    }
+  }
+
+  return { parents, children, spouses };
+}
+
+function renderDrawerHtml(person) {
+  if (!person) return '';
+
+  const { parents, children, spouses } = getRelationsSummary(tree, person.id);
+  const g = String(person.gender ?? '').trim().toUpperCase();
+
+  return `
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <aside class="person-drawer" aria-label="Dettagli persona">
+      <div class="drawer-header">
+        <div>
+          <h2>${escapeHtml(person.name)}</h2>
+          <span class="drawer-meta">ID: ${escapeHtml(person.id)}</span>
+        </div>
+        <button type="button" class="drawer-close" id="close-drawer-btn" aria-label="Chiudi">✕</button>
+      </div>
+
+      <form id="edit-person-form" class="drawer-form">
+        <label>
+          Nome e cognome
+          <input name="name" value="${escapeHtml(person.name)}" required />
+        </label>
+
+        <label>
+          Anno di nascita
+          <input name="birthYear" value="${escapeHtml(person.birthYear || '')}" placeholder="es. 1983" />
+        </label>
+
+        <label>
+          Sesso
+          <select name="gender">
+            <option value="" ${g === '' ? 'selected' : ''}>Non specificato</option>
+            <option value="M" ${g === 'M' ? 'selected' : ''}>M (Maschio)</option>
+            <option value="F" ${g === 'F' ? 'selected' : ''}>F (Femmina)</option>
+          </select>
+        </label>
+
+        <label>
+          Note
+          <textarea name="notes" rows="3" placeholder="Note, luoghi, date...">${escapeHtml(person.notes || '')}</textarea>
+        </label>
+
+        <div class="drawer-actions">
+          <button type="submit">Salva modifiche</button>
+          <button type="button" class="danger-outline" id="drawer-delete-btn">Elimina persona</button>
+        </div>
+      </form>
+
+      <div class="drawer-relations">
+        <h3>Collegamenti</h3>
+        <p><strong>Genitori:</strong> ${parents.length ? escapeHtml(parents.join(', ')) : 'Nessuno'}</p>
+        <p><strong>Coniugi:</strong> ${spouses.length ? escapeHtml(spouses.join(', ')) : 'Nessuno'}</p>
+        <p><strong>Figli:</strong> ${children.length ? escapeHtml(children.join(', ')) : 'Nessuno'}</p>
+      </div>
+    </aside>
+  `;
+}
+
 function render() {
+  if (selectedPersonId && !tree.people.some((p) => p.id === selectedPersonId)) {
+    selectedPersonId = null;
+  }
+  if (highlightedPersonId && !tree.people.some((p) => p.id === highlightedPersonId)) {
+    highlightedPersonId = null;
+  }
+
+  const connectedSet = highlightedPersonId
+    ? getConnectedIds(tree, highlightedPersonId)
+    : null;
+
   const { positions, width, height } = computePositions(tree.people, tree.relations);
   const edgesHtml = buildEdgesHtml(tree, positions);
 
   const nodesHtml = tree.people.map((p) => {
     const pos = positions.get(p.id);
     if (!pos) return '';
+    const genderClass = getGenderClass(p.gender);
+    const isSelected = p.id === selectedPersonId ? 'is-selected' : '';
+    const genderLabel = p.gender ? ` · ${escapeHtml(String(p.gender).toUpperCase())}` : '';
+
+    const isFocusSource = p.id === highlightedPersonId;
+    const isConnected = connectedSet ? connectedSet.has(p.id) : false;
+    const isDimmed = connectedSet ? !isConnected : false;
+
+    const focusClass = isFocusSource
+      ? 'is-focus-source'
+      : isConnected
+        ? 'is-connected'
+        : isDimmed
+          ? 'is-dimmed'
+          : '';
+
     return `
-      <div class="node" style="left:${pos.x}px; top:${pos.y}px; width:${CARD_W}px; height:${CARD_H}px;">
-        <strong>${p.name}</strong>
-        <span>${p.birthYear || '?'}</span>
-        <button type="button" class="delete-btn" data-id="${p.id}">Elimina</button>
+      <div
+        class="node ${genderClass} ${isSelected} ${focusClass}"
+        data-id="${p.id}"
+        style="left:${pos.x}px; top:${pos.y}px; width:${CARD_W}px; height:${CARD_H}px;"
+      >
+        <strong>${escapeHtml(p.name)}</strong>
+        <span>${escapeHtml(p.birthYear || '?')}${genderLabel}</span>
+        <div class="node-actions">
+          <button
+            type="button"
+            class="links-btn ${isFocusSource ? 'is-active' : ''}"
+            data-id="${p.id}"
+            title="Evidenzia connessioni"
+          >
+            Connessioni
+          </button>
+          <button type="button" class="delete-btn" data-id="${p.id}">Elimina</button>
+        </div>
       </div>
     `;
   }).join('');
+
+  const selectedPerson = selectedPersonId
+    ? tree.people.find((p) => p.id === selectedPersonId)
+    : null;
 
   app.innerHTML = `
     <div>
@@ -280,12 +450,17 @@ function render() {
       <form id="add-form">
         <input name="name" placeholder="Nome e cognome" required />
         <input name="birthYear" placeholder="Anno nascita" />
+        <select name="gender">
+          <option value="">Sesso</option>
+          <option value="M">M</option>
+          <option value="F">F</option>
+        </select>
         <button type="submit">Aggiungi</button>
       </form>
 
       <div style="margin-top: 12px;">
         <select id="rel-type">
-          <option value="parent">Genitore --> Figlio</option>
+          <option value="parent">Genitore --&gt; Figlio</option>
           <option value="spouse">Coniuge</option>
         </select>
 
@@ -304,7 +479,7 @@ function render() {
 
         <datalist id="people-datalist">
           ${tree.people.map((p) => `
-            <option value="${p.name} [${p.id}]" label="${p.birthYear || ''}"></option>
+            <option value="${escapeHtml(p.name)} [${p.id}]" label="${escapeHtml(p.birthYear || '')}"></option>
           `).join('')}
         </datalist>
 
@@ -322,6 +497,8 @@ function render() {
         </svg>
         ${nodesHtml}
       </div>
+
+      ${renderDrawerHtml(selectedPerson)}
     </div>
   `;
 
@@ -331,6 +508,7 @@ function render() {
     addPerson(tree, {
       name: data.get('name'),
       birthYear: data.get('birthYear'),
+      gender: data.get('gender'),
     });
     render();
   });
@@ -344,7 +522,7 @@ function render() {
     const to = resolvePersonId(toRaw, tree.people);
 
     if (!from || !to) {
-      alert('Seleziona due persone valide dall\'elenco.');
+      alert("Seleziona due persone valide dall'elenco.");
       return;
     }
     if (from === to) {
@@ -365,6 +543,8 @@ function render() {
     if (!file) return;
     try {
       tree = await importTreeJSON(file);
+      selectedPersonId = null;
+      highlightedPersonId = null;
       render();
     } catch (err) {
       alert(err.message);
@@ -373,12 +553,68 @@ function render() {
     }
   });
 
-  document.querySelectorAll('.delete-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      deletePerson(tree, btn.dataset.id);
+  document.querySelectorAll('.node').forEach((nodeEl) => {
+    nodeEl.addEventListener('click', () => {
+      selectedPersonId = nodeEl.dataset.id;
       render();
     });
   });
+
+  document.querySelectorAll('.links-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.id;
+      highlightedPersonId = highlightedPersonId === id ? null : id;
+      render();
+    });
+  });
+
+  document.querySelectorAll('.delete-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.id;
+      deletePerson(tree, id);
+      if (selectedPersonId === id) selectedPersonId = null;
+      if (highlightedPersonId === id) highlightedPersonId = null;
+      render();
+    });
+  });
+
+  if (selectedPerson) {
+    const closeDrawer = () => {
+      selectedPersonId = null;
+      render();
+    };
+
+    document.querySelector('#drawer-backdrop')?.addEventListener('click', closeDrawer);
+    document.querySelector('#close-drawer-btn')?.addEventListener('click', closeDrawer);
+
+    document.querySelector('#edit-person-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const data = new FormData(e.target);
+      updatePerson(tree, selectedPerson.id, {
+        name: data.get('name'),
+        birthYear: data.get('birthYear'),
+        gender: data.get('gender'),
+        notes: data.get('notes'),
+      });
+      render();
+    });
+
+    document.querySelector('#drawer-delete-btn')?.addEventListener('click', () => {
+      deletePerson(tree, selectedPerson.id);
+      if (highlightedPersonId === selectedPerson.id) highlightedPersonId = null;
+      selectedPersonId = null;
+      render();
+    });
+  }
 }
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && selectedPersonId) {
+    selectedPersonId = null;
+    render();
+  }
+});
 
 render();

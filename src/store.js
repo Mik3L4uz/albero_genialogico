@@ -4,13 +4,28 @@ export function createEmptyTree() {
   return { people: [], relations: [] };
 }
 
+export function normalizeGender(value) {
+  const v = String(value ?? '').trim().toUpperCase();
+  return v === 'M' || v === 'F' ? v : '';
+}
+
+function normalizePerson(person) {
+  return {
+    ...person,
+    name: String(person?.name ?? '').trim(),
+    birthYear: String(person?.birthYear ?? '').trim(),
+    gender: normalizeGender(person?.gender),
+    notes: typeof person?.notes === 'string' ? person.notes : '',
+  };
+}
+
 export function loadTree() {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return createEmptyTree();
   try {
     const parsed = JSON.parse(raw);
     return {
-      people: Array.isArray(parsed.people) ? parsed.people : [],
+      people: Array.isArray(parsed.people) ? parsed.people.map(normalizePerson) : [],
       relations: Array.isArray(parsed.relations) ? parsed.relations : [],
     };
   } catch {
@@ -22,18 +37,39 @@ export function saveTree(tree) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(tree));
 }
 
-export function addPerson(tree, { name, birthYear = '', notes = '' }) {
+export function addPerson(tree, { name, birthYear = '', gender = '', notes = '' }) {
   const id = crypto.randomUUID();
-  tree.people.push({ id, name: name.trim(), birthYear, notes });
+  tree.people.push({
+    id,
+    name: String(name ?? '').trim(),
+    birthYear: String(birthYear ?? '').trim(),
+    gender: normalizeGender(gender),
+    notes: typeof notes === 'string' ? notes : '',
+  });
   saveTree(tree);
   return id;
 }
 
 export function updatePerson(tree, id, patch) {
   const person = tree.people.find((p) => p.id === id);
-  if (!person) return;
-  Object.assign(person, patch);
+  if (!person) return false;
+
+  if (typeof patch.name === 'string') {
+    const cleanName = patch.name.trim();
+    if (cleanName) person.name = cleanName;
+  }
+  if (typeof patch.birthYear === 'string') {
+    person.birthYear = patch.birthYear.trim();
+  }
+  if ('gender' in patch) {
+    person.gender = normalizeGender(patch.gender);
+  }
+  if (typeof patch.notes === 'string') {
+    person.notes = patch.notes;
+  }
+
   saveTree(tree);
+  return true;
 }
 
 export function deletePerson(tree, id) {
@@ -87,7 +123,7 @@ export async function importTreeJSON(file) {
   }
 
   const cleanTree = {
-    people: parsed.people,
+    people: parsed.people.map(normalizePerson),
     relations: parsed.relations,
   };
 
